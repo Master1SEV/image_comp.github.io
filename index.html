@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Сравнение До/После</title>
+    
+    <!-- Подключение Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Подключение Telegram Web App API --><script src="https://telegram.org/js/telegram-web-app.js"></script>
+    
+    <!-- Шрифты Google (Inter) --><link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    
+    <style>
+        /* Базовые стили */
+        body, html {
+            overscroll-behavior: none; /* Отключаем "потягивание" страницы */
+            touch-action: none; /* Отключаем стандартные сенсорные действия */
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* Скрытие стандартного инпута файла */
+        input[type="file"] {
+            display: none;
+        }
+
+        /* Стилизация кастомной кнопки загрузки */
+        .custom-file-upload {
+            border: 2px dashed #4b5563; /* gray-600 */
+            display: inline-block;
+            padding: 1rem 1.5rem;
+            cursor: pointer;
+            border-radius: 0.5rem; /* rounded-lg */
+            background-color: #374151; /* gray-700 */
+            color: white;
+            transition: all 0.2s ease-in-out;
+            text-align: center;
+        }
+
+        .custom-file-upload:hover {
+            background-color: #4b5563; /* gray-600 */
+            border-color: #6b7280; /* gray-500 */
+        }
+        
+        /* Стилизация ползунка */
+        #slider-handle {
+            cursor: col-resize;
+            /* Предотвращаем выделение текста при перетаскивании */
+            user-select: none;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+        }
+
+        /* Кружок в центре ползунка */
+        #slider-handle::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 2.5rem; /* 40px */
+            height: 2.5rem; /* 40px */
+            background-color: rgba(255, 255, 255, 0.8);
+            border: 2px solid white;
+            border-radius: 9999px; /* rounded-full */
+            box-shadow: 0 0 15px rgba(0, 0, 0, 0.5);
+            /* Стрелки внутри кружка */
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23374151' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='15 18 9 12 15 6'%3E%3C/polyline%3E%3Cpolyline points='9 18 15 12 9 6'%3E%3C/polyline%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: center;
+            background-size: 60%;
+        }
+
+        /* Метки "До" и "После" */
+        .image-label {
+            position: absolute;
+            top: 1rem;
+            padding: 0.5rem 1rem;
+            background-color: rgba(0, 0, 0, 0.6);
+            color: white;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            font-size: 0.875rem; /* text-sm */
+            pointer-events: none; /* Метки не должны мешать перетаскиванию */
+            user-select: none;
+            z-index: 30; /* Выше ползунка */
+        }
+        
+        /* Стили для секции информации, чтобы она была поверх всего */
+        #info-section {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background-color: rgba(25, 25, 25, 0.9); /* Темный фон с прозрачностью */
+            padding: 1rem;
+            padding-bottom: 5rem; /* Добавляем отступ снизу, чтобы кнопка "Инфо" не перекрывала контент */
+            border-top-left-radius: 1rem;
+            border-top-right-radius: 1rem;
+            transform: translateY(100%); /* Скрыто по умолчанию */
+            transition: transform 0.3s ease-out;
+            z-index: 40; /* Выше всех */
+            max-height: 50vh; /* Ограничиваем высоту */
+            overflow-y: auto; /* Прокрутка, если много информации */
+            box-shadow: 0 -5px 20px rgba(0,0,0,0.5);
+        }
+
+        #info-section.active {
+            transform: translateY(0%); /* Показано */
+        }
+
+        /* Кнопка переключения информации */
+        #toggle-info-btn {
+            position: absolute;
+            bottom: 1rem;
+            right: 1rem;
+            z-index: 50; /* Выше секции информации */
+            background-color: #3b82f6; /* blue-500 */
+            color: white;
+            padding: 0.75rem 1rem;
+            border-radius: 9999px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            transition: background-color 0.2s;
+        }
+
+        #toggle-info-btn:hover {
+            background-color: #2563eb; /* blue-600 */
+        }
+
+        /* Кнопка сброса */
+        #reset-btn {
+            position: absolute;
+            top: 1rem;
+            left: 1rem;
+            z-index: 50; /* Выше всего */
+            background-color: #dc2626; /* red-600 */
+            color: white;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-size: 0.875rem;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            transition: background-color 0.2s;
+        }
+
+        #reset-btn:hover {
+            background-color: #b91c1c; /* red-700 */
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white flex items-center justify-center h-screen overflow-hidden">
+
+    <!-- 1. Экран загрузки изображений --><div id="upload-section" class="w-full max-w-md p-6">
+        <h1 class="text-2xl font-semibold text-center mb-6">Сравнение До/После</h1>
+        <div class="space-y-6">
+            <!-- Загрузчик "До" --><label for="file-before" class="custom-file-upload w-full">
+                <span class="font-medium">Загрузить "До"</span>
+                <span id="file-before-name" class="block text-sm text-gray-400 mt-1">(Оригинал)</span>
+            </label>
+            <input id="file-before" type="file" accept="image/*">
+
+            <!-- Загрузчик "После" --><label for="file-after" class="custom-file-upload w-full">
+                <span class="font-medium">Загрузить "После"</span>
+                <span id="file-after-name" class="block text-sm text-gray-400 mt-1">(Обработка)</span>
+            </label>
+            <input id="file-after" type="file" accept="image/*">
+        </div>
+        <div id="loading-spinner" class="hidden justify-center items-center mt-6">
+            <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+              <span class="text-gray-300">Загрузка...</span>
+        </div>
+    </div>
+
+    <!-- 2. Экран сравнения --><div id="image-comparator" class="hidden relative w-full h-full select-none overflow-hidden">
+        
+        <!-- Кнопка сброса --><button id="reset-btn" class="flex items-center space-x-1">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004 12v1m6.7-6.7a8.001 8.001 0 00-14 4h0" />
+            </svg>
+            <span>Сбросить</span>
+        </button>
+
+        <!-- Изображение "После" (Верхний слой, справа от ползунка) --><div id="after-image" class="absolute inset-0 z-10 bg-no-repeat bg-cover bg-center">
+             <!-- Метка "После" --><div class="image-label right-4">После</div>
+        </div>
+
+        <!-- Изображение "До" (Нижний слой, видно слева) --><div id="before-image" class="absolute inset-0 z-0 bg-no-repeat bg-cover bg-center">
+            <!-- Метка "До" --><div class="image-label left-4">До</div>
+        </div>
+
+        <!-- Ползунок-разделитель --><div id="slider-handle" class="absolute top-0 bottom-0 w-1 bg-white z-20" style="left: 50%; transform: translateX(-50%);">
+        </div>
+
+        <!-- Кнопка переключения информации --><button id="toggle-info-btn" class="flex items-center space-x-2">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span>Инфо</span>
+        </button>
+
+        <!-- Секция с информацией о снимке --><div id="info-section" class="text-sm">
+            <h2 class="text-xl font-semibold mb-4 text-center">Информация о снимке</h2>
+            
+            <div class="space-y-4">
+                <!-- Секция "До" -->
+                <div>
+                    <h3 class="text-lg font-medium text-blue-300 mb-2">Оригинал ("До")</h3>
+                    <div class="space-y-2">
+                        <div>
+                            <p class="text-gray-400 text-xs">Имя файла:</p>
+                            <p id="info-filename-before" class="font-medium truncate"></p>
+                        </div>
+                        <div>
+                            <p class="text-gray-400 text-xs">Размер:</p>
+                            <p id="info-size-before" class="font-medium"></p>
+                        </div>
+                        <div>
+                            <p class="text-gray-400 text-xs">Разрешение:</p>
+                            <p id="info-resolution-before" class="font-medium"></p>
+                        </div>
+                    </div>
+                </div>
+        
+                <!-- Разделитель -->
+                <hr class="border-gray-700">
+        
+                <!-- Секция "После" -->
+                <div>
+                    <h3 class="text-lg font-medium text-green-300 mb-2">Обработка ("После")</h3>
+                    <div class="space-y-2">
+                        <div>
+                            <p class="text-gray-400 text-xs">Имя файла:</p>
+                            <p id="info-filename-after" class="font-medium truncate"></p>
+                        </div>
+                        <div>
+                            <p class="text-gray-400 text-xs">Размер:</p>
+                            <p id="info-size-after" class="font-medium"></p>
+                        </div>
+                        <div>
+                            <p class="text-gray-400 text-xs">Разрешение:</p>
+                            <p id="info-resolution-after" class="font-medium"></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Секция с метаданными EXIF (если вы захотите парсить их в будущем) --><div class="mt-4 pt-4 border-t border-gray-700">
+                <h3 class="text-lg font-medium mb-2">Метаданные (EXIF)</h3>
+                <p class="text-gray-500 text-xs">Для демонстрации, здесь можно отображать метаданные EXIF из загруженных изображений. Требуется дополнительная логика парсинга.</p>
+                <div id="exif-data-before" class="mt-2">
+                    <p class="text-gray-400">До:</p>
+                    <pre class="bg-gray-800 p-2 rounded-md overflow-x-auto text-xs text-gray-300">Нет данных EXIF</pre>
+                </div>
+                <div id="exif-data-after" class="mt-2">
+                    <p class="text-gray-400">После:</p>
+                    <pre class="bg-gray-800 p-2 rounded-md overflow-x-auto text-xs text-gray-300">Нет данных EXIF</pre>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // Инициализация Telegram Web App
+        try {
+            if (window.Telegram && window.Telegram.WebApp) {
+                Telegram.WebApp.ready();
+                Telegram.WebApp.expand(); // Разворачиваем на весь экран
+                Telegram.WebApp.BackButton.hide(); // Скрываем кнопку "Назад"
+            }
+        } catch (e) {
+            console.error("Telegram WebApp API not available.", e);
+        }
+
+        // Получаем DOM-элементы
+        const uploadSection = document.getElementById('upload-section');
+        const comparator = document.getElementById('image-comparator');
+        const slider = document.getElementById('slider-handle');
+        const afterImage = document.getElementById('after-image');
+        const beforeImage = document.getElementById('before-image');
+        const fileBeforeInput = document.getElementById('file-before');
+        const fileAfterInput = document.getElementById('file-after');
+        const fileBeforeName = document.getElementById('file-before-name');
+        const fileAfterName = document.getElementById('file-after-name');
+        const loadingSpinner = document.getElementById('loading-spinner');
+        const resetBtn = document.getElementById('reset-btn');
+        const toggleInfoBtn = document.getElementById('toggle-info-btn');
+        const infoSection = document.getElementById('info-section');
+
+        // Элементы для информации о снимке
+        const infoFilenameBefore = document.getElementById('info-filename-before');
+        const infoSizeBefore = document.getElementById('info-size-before');
+        const infoResolutionBefore = document.getElementById('info-resolution-before');
+        const infoFilenameAfter = document.getElementById('info-filename-after');
+        const infoSizeAfter = document.getElementById('info-size-after');
+        const infoResolutionAfter = document.getElementById('info-resolution-after');
+
+        let isDragging = false;
+        let imageBeforeLoaded = false;
+        let imageAfterLoaded = false;
+        
+        let beforeFileData = null; // Для хранения File объекта "До"
+        let afterFileData = null;  // Для хранения File объекта "После"
+
+        // Функция для форматирования размера файла
+        function formatBytes(bytes, decimals = 2) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const dm = decimals < 0 ? 0 : decimals;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+        }
+
+        // Функция для проверки, загружены ли оба изображения
+        function checkImagesLoaded() {
+            if (imageBeforeLoaded && imageAfterLoaded) {
+                uploadSection.classList.add('hidden');
+                comparator.classList.remove('hidden');
+                loadingSpinner.classList.add('hidden');
+                moveSlider(comparator.clientWidth / 2); // Устанавливаем ползунок в центр
+            } else {
+                loadingSpinner.classList.remove('hidden');
+                loadingSpinner.classList.add('flex');
+            }
+        }
+
+        // Обработчик загрузки файла
+        function handleFileUpload(event, targetElement, nameElement, isBefore) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            // Сохраняем File объект
+            if (isBefore) beforeFileData = file;
+            else afterFileData = file;
+
+            nameElement.textContent = file.name;
+            
+            if (isBefore) imageBeforeLoaded = false;
+            else imageAfterLoaded = false;
+            checkImagesLoaded();
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                targetElement.style.backgroundImage = `url('${e.target.result}')`;
+                
+                const img = new Image();
+                img.src = e.target.result;
+                img.onload = () => {
+                    if (isBefore) {
+                        imageBeforeLoaded = true;
+                        infoFilenameBefore.textContent = file.name;
+                        infoSizeBefore.textContent = formatBytes(file.size);
+                        infoResolutionBefore.textContent = `${img.width}x${img.height} px`;
+                    } else {
+                        imageAfterLoaded = true;
+                        infoFilenameAfter.textContent = file.name;
+                        infoSizeAfter.textContent = formatBytes(file.size);
+                        infoResolutionAfter.textContent = `${img.width}x${img.height} px`;
+                    }
+                    checkImagesLoaded();
+                };
+                img.onerror = () => {
+                    console.error("Не удалось загрузить изображение.");
+                    nameElement.textContent = "Ошибка загрузки";
+                    if (isBefore) imageBeforeLoaded = false;
+                    else imageAfterLoaded = false;
+                    loadingSpinner.classList.add('hidden');
+                };
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Назначаем обработчики на инпуты
+        fileBeforeInput.addEventListener('change', (e) => handleFileUpload(e, beforeImage, fileBeforeName, true));
+        fileAfterInput.addEventListener('change', (e) => handleFileUpload(e, afterImage, fileAfterName, false));
+
+        // --- Логика перетаскивания ползунка ---
+
+        // Функция перемещения ползунка
+        function moveSlider(x) {
+            const rect = comparator.getBoundingClientRect();
+            x = Math.max(0, Math.min(x, rect.width));
+            
+            let percent = (x / rect.width) * 100;
+            
+            slider.style.left = `${percent}%`;
+            afterImage.style.clipPath = `polygon(${percent}% 0, 100% 0, 100% 100%, ${percent}% 100%)`;
+        }
+        
+        // Начало перетаскивания (Мышь)
+        slider.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            isDragging = true;
+        });
+
+        // Начало перетаскивания (Тач)
+        comparator.addEventListener('touchstart', (e) => {
+            if (e.target === slider) {
+                isDragging = true;
+            }
+        }, { passive: true });
+
+        // Окончание перетаскивания (Мышь/Тач)
+        window.addEventListener('mouseup', () => {
+            isDragging = false;
+        });
+        window.addEventListener('touchend', () => {
+            isDragging = false;
+        });
+
+        // Процесс перетаскивания (Мышь)
+        comparator.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            e.preventDefault();
+            const rect = comparator.getBoundingClientRect();
+            let x = e.clientX - rect.left;
+            moveSlider(x);
+        });
+
+        // Процесс перетаскивания (Тач)
+        comparator.addEventListener('touchmove', (e) => {
+            if (!isDragging) return;
+            const rect = comparator.getBoundingClientRect();
+            let x = e.touches[0].clientX - rect.left;
+            moveSlider(x);
+        });
+
+        // Обновление при изменении размера окна
+        window.addEventListener('resize', () => {
+            if (comparator.classList.contains('hidden')) return;
+            const currentPercent = parseFloat(slider.style.left) || 50;
+            const rect = comparator.getBoundingClientRect();
+            moveSlider(rect.width * (currentPercent / 100));
+        });
+
+        // --- Логика кнопки сброса ---
+        resetBtn.addEventListener('click', () => {
+            // Очищаем состояние
+            imageBeforeLoaded = false;
+            imageAfterLoaded = false;
+            beforeFileData = null;
+            afterFileData = null;
+
+            // Сбрасываем инпуты файлов
+            fileBeforeInput.value = '';
+            fileAfterInput.value = '';
+
+            // Очищаем имена файлов
+            fileBeforeName.textContent = '(Оригинал)';
+            fileAfterName.textContent = '(Обработка)';
+
+            // Скрываем компаратор и показываем экран загрузки
+            comparator.classList.add('hidden');
+            uploadSection.classList.remove('hidden');
+
+            // Очищаем фоновые изображения
+            beforeImage.style.backgroundImage = 'none';
+            afterImage.style.backgroundImage = 'none';
+
+            // Сбрасываем информацию о снимке
+            infoFilenameBefore.textContent = '';
+            infoSizeBefore.textContent = '';
+            infoResolutionBefore.textContent = '';
+            infoFilenameAfter.textContent = '';
+            infoSizeAfter.textContent = '';
+            infoResolutionAfter.textContent = '';
+
+            // Закрываем секцию информации, если она была открыта
+            infoSection.classList.remove('active');
+        });
+
+        // --- Логика кнопки переключения информации ---
+        toggleInfoBtn.addEventListener('click', () => {
+            infoSection.classList.toggle('active');
+        });
+
+    </script>
+</body>
+</html>
+
+
