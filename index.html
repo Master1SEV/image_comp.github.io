@@ -301,8 +301,62 @@
         const infoResolutionAfter = document.getElementById('info-resolution-after');
 
         let isDragging = false;
+        
         let imageBeforeLoaded = false;
         let imageAfterLoaded = false;
+        let rafId = null; // Для хранения ID requestAnimationFrame
+
+        // Функция перемещения ползунка
+        function moveSlider(x) {
+            const rect = comparator.getBoundingClientRect();
+            // Ограничиваем x
+            x = Math.max(0, Math.min(x, rect.width));
+            
+            let percent = (x / rect.width) * 100;
+            
+            slider.style.left = `${percent}%`;
+            // Используем transform для более плавного сдвига (хотя здесь это не сдвиг, а клип)
+            // clip-path по-прежнему является самым эффективным способом для обрезки
+            afterImage.style.clipPath = `polygon(${percent}% 0, 100% 0, 100% 100%, ${percent}% 100%)`;
+        }
+        
+        // Новая функция для рендеринга движения
+        function renderMove(clientX) {
+            if (!isDragging) {
+                rafId = null;
+                return;
+            }
+            
+            const rect = comparator.getBoundingClientRect();
+            let x = clientX - rect.left;
+            moveSlider(x);
+            
+            // Запрашиваем следующий кадр
+            rafId = requestAnimationFrame(() => renderMove(clientX));
+        }
+        
+        // ... Окончание перетаскивания (Мышь/Тач) - Без изменений ...
+        
+        // Процесс перетаскивания (Мышь)
+        comparator.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            e.preventDefault(); // Предотвращение выделения текста
+            if (!rafId) {
+                // Запускаем цикл requestAnimationFrame, если он еще не запущен
+                rafId = requestAnimationFrame(() => renderMove(e.clientX));
+            }
+        }, { passive: false }); // passive: false здесь важно для e.preventDefault()
+        
+        // Процесс перетаскивания (Тач)
+        comparator.addEventListener('touchmove', (e) => {
+            if (!isDragging || !e.touches[0]) return;
+            // e.preventDefault(); // Можно убрать, если в touchstart используется passive: false
+            
+            if (!rafId) {
+                // Запускаем цикл requestAnimationFrame, если он еще не запущен
+                rafId = requestAnimationFrame(() => renderMove(e.touches[0].clientX));
+            }
+        }, { passive: true }); // passive: true здесь более безопасно для тач-скролла
         
         let beforeFileData = null; // Для хранения File объекта "До"
         let afterFileData = null;  // Для хранения File объекта "После"
